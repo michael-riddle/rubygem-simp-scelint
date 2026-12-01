@@ -134,8 +134,9 @@ module Scelint
     #
     # @param paths [Array<String>] Paths to look for SCE data in. Defaults to ['.']
     # @param logger [Logger] A logger to send messages to. Defaults to an instance of Logger with the log level set to INFO.
-    # @param allow_revision_drift [Array<String>] CE name patterns (File.fnmatch globs) whose
-    #   files may name different revisions of the same rule. Defaults to none.
+    # @param allow_revision_drift [Array<String>] File name patterns (File.fnmatch globs,
+    #   matched against each file's basename). Two files that both match the same pattern
+    #   may name different revisions of the same rule. Defaults to none.
     def initialize(paths = ['.'], logger: Logger.new(STDOUT, level: Logger::INFO), allow_reserved_words: false, allow_revision_drift: [])
       @log = logger
       @allow_reserved_words = allow_reserved_words
@@ -830,17 +831,37 @@ module Scelint
           result[file] = ids unless ids.empty?
         end
 
-        drift_allowed = @allow_revision_drift.any? { |pattern| File.fnmatch(pattern, ce) }
-
         by_file.to_a.combination(2) do |(file_a, ids_a), (file_b, ids_b)|
-          next if same_rules?(ids_a, ids_b, ignore_revision: drift_allowed)
+          next if same_rules?(ids_a, ids_b, ignore_revision: drift_allowed?(file_a, file_b))
 
           errors << "CE '#{ce}': conflicting oval-ids (#{ids_a.inspect} in #{file_a}, #{ids_b.inspect} in #{file_b})"
         end
       end
+
+      @allow_revision_drift.each do |pattern|
+        next if files.any? { |file| File.fnmatch(pattern, File.basename(file)) }
+
+        warnings << "--allow-revision-drift pattern '#{pattern}' matches no file"
+      end
     end
 
     private
+
+    # Return true if two files may name different revisions of the same rule
+    #
+    # That is the case when one --allow-revision-drift pattern matches both
+    # files' basenames, as with a manual and a SCAP benchmark for the same
+    # release.  A file from another release does not match the pair's pattern,
+    # so a superseded file left beside its replacement is still reported.
+    #
+    # @param file_a [String] Path to a file
+    # @param file_b [String] Path to another file
+    # @return [Boolean]
+    def drift_allowed?(file_a, file_b)
+      names = [File.basename(file_a), File.basename(file_b)]
+
+      @allow_revision_drift.any? { |pattern| names.all? { |name| File.fnmatch(pattern, name) } }
+    end
 
     # Return true if two sets of oval-ids name the same rules
     #
