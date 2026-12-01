@@ -3,6 +3,10 @@
   overrides lower Hiera layers with the parameter's default. Remove the
   check to leave the parameter alone, or use the module's removal value.
 * Report a warning when a check's `value` contains a nested `null`
+* Add `--allow-revision-drift PATTERN` (repeatable) to let CEs matching a glob
+  name different revisions of the same DISA rule in different files, as when a
+  manual and a SCAP benchmark for one release disagree on rule revisions.
+  Different rules are still reported.
 
 ### 0.7.0 / 2026-11-02
 * **BREAKING:** Report an error when files give a CE `oval-ids` for different

@@ -38,9 +38,12 @@ class Scelint::CLI < Thor
   desc 'lint PATH', 'Lint all files in PATH'
   option :strict, type: :boolean, aliases: '-s', default: false
   option :allow_reserved_words, type: :boolean, default: false
+  option :allow_revision_drift, type: :string, repeatable: true, banner: 'PATTERN',
+                                desc: 'Let CEs matching PATTERN name different revisions of the same DISA rule in different files (repeatable)'
   def lint(*paths)
     paths = ['.'] if paths.nil? || paths.empty?
-    lint = Scelint::Lint.new(paths, logger: logger, allow_reserved_words: options[:allow_reserved_words])
+    lint = Scelint::Lint.new(paths, logger: logger, allow_reserved_words: options[:allow_reserved_words],
+                                    allow_revision_drift: options[:allow_revision_drift] || [])
 
     count = lint.files.count
 

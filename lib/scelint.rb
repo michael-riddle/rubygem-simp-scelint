@@ -134,9 +134,12 @@ module Scelint
     #
     # @param paths [Array<String>] Paths to look for SCE data in. Defaults to ['.']
     # @param logger [Logger] A logger to send messages to. Defaults to an instance of Logger with the log level set to INFO.
-    def initialize(paths = ['.'], logger: Logger.new(STDOUT, level: Logger::INFO), allow_reserved_words: false)
+    # @param allow_revision_drift [Array<String>] CE name patterns (File.fnmatch globs) whose
+    #   files may name different revisions of the same rule. Defaults to none.
+    def initialize(paths = ['.'], logger: Logger.new(STDOUT, level: Logger::INFO), allow_reserved_words: false, allow_revision_drift: [])
       @log = logger
       @allow_reserved_words = allow_reserved_words
+      @allow_revision_drift = Array(allow_revision_drift)
       @errors = []
       @warnings = []
       @notes = []
@@ -827,8 +830,10 @@ module Scelint
           result[file] = ids unless ids.empty?
         end
 
+        drift_allowed = @allow_revision_drift.any? { |pattern| File.fnmatch(pattern, ce) }
+
         by_file.to_a.combination(2) do |(file_a, ids_a), (file_b, ids_b)|
-          next if same_rules?(ids_a, ids_b)
+          next if same_rules?(ids_a, ids_b, ignore_revision: drift_allowed)
 
           errors << "CE '#{ce}': conflicting oval-ids (#{ids_a.inspect} in #{file_a}, #{ids_b.inspect} in #{file_b})"
         end
@@ -848,11 +853,21 @@ module Scelint
     # written with '.' or ':', as in 'xccdf_org.ssgproject.content_rule_foo'
     # and 'xccdf_org:ssgproject:content_rule_foo'.
     #
+    # With ignore_revision, the revision in a DISA rule id is ignored as well,
+    # so 'SV-230221r1017040_rule' and 'SV-230221r1017041_rule' name the same
+    # rule.  DISA can publish a manual and a SCAP benchmark for one release
+    # whose rule revisions differ.
+    #
     # @param ids_a [Array<String>] A set of oval-ids
     # @param ids_b [Array<String>] A set of oval-ids
+    # @param ignore_revision [Boolean] Ignore DISA rule revisions
     # @return [Boolean]
-    def same_rules?(ids_a, ids_b)
-      rule_names = ->(ids) { ids.map { |id| id.sub(%r{\Axccdf_[^_]+_rule_}, '') }.uniq.sort }
+    def same_rules?(ids_a, ids_b, ignore_revision: false)
+      rule_name = ->(id) {
+        name = id.sub(%r{\Axccdf_[^_]+_rule_}, '')
+        ignore_revision ? name.sub(%r{\A(SV-\d+)r\d+(_rule)\z}, '\1\2') : name
+      }
+      rule_names = ->(ids) { ids.map(&rule_name).uniq.sort }
 
       rule_names.call(ids_a) == rule_names.call(ids_b)
     end

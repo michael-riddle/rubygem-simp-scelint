@@ -195,4 +195,30 @@ RSpec.describe Scelint::CLI do
       end
     end
   end
+
+  describe '--allow-revision-drift option' do
+    let(:revision_drift_module_path) { File.join(fixtures_dir, 'test_module_17') }
+
+    it 'exits 1 without --allow-revision-drift' do
+      expect(run_cli([revision_drift_module_path])).to eq(1)
+    end
+
+    it 'exits 0 with a matching pattern' do
+      expect(run_cli(['--allow-revision-drift', '17_ce_*', revision_drift_module_path])).to eq(0)
+    end
+
+    it 'exits 1 with a pattern that matches nothing' do
+      expect(run_cli(['--allow-revision-drift', 'other_*', revision_drift_module_path])).to eq(1)
+    end
+
+    it 'accepts the option more than once' do
+      expect(run_cli(['--allow-revision-drift', 'other_*', '--allow-revision-drift', '17_ce_*', revision_drift_module_path])).to eq(0)
+    end
+
+    it 'applies a pattern from .scelint and still lints a path given after it' do
+      allow(described_class).to receive(:load_defaults).and_return(['--allow-revision-drift', '17_ce_*'])
+
+      expect(run_cli([revision_drift_module_path])).to eq(0)
+    end
+  end
 end

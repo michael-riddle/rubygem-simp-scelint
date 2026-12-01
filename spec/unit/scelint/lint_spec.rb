@@ -5,8 +5,8 @@ require 'spec_helper'
 RSpec.describe Scelint::Lint do
   # Each test assumes 3 files, no errors, no warnings, no notes.
   # Exceptions are listed below.
-  let(:lint_files) { { '04' => 37, '11' => 2, '16' => 4 } }
-  let(:lint_errors) { { '12' => 2, '13' => 4, '16' => 3 } }
+  let(:lint_files) { { '04' => 37, '11' => 2, '16' => 4, '17' => 4 } }
+  let(:lint_errors) { { '12' => 2, '13' => 4, '16' => 3, '17' => 1 } }
   let(:lint_warnings) { { '04' => 17, '13' => 2 } }
   let(:lint_notes) { { '11' => 1 } }
 
@@ -82,6 +82,33 @@ RSpec.describe Scelint::Lint do
     end
 
     it 'reports a rule whose name only ends with the other rule name' do
+      expect(lint.errors).to include(a_string_matching(%r{'16_ce_shorter_name': conflicting oval-ids}))
+    end
+  end
+
+  context 'with revision drift allowed' do
+    def lint_with(index, patterns)
+      described_class.new([File.join(File.expand_path('../../fixtures', __dir__), 'modules', "test_module_#{index}")],
+                          allow_revision_drift: patterns)
+    end
+
+    it 'ignores another revision of the same rule for a matching CE' do
+      expect(lint_with('17', ['17_ce_*']).errors).to be_empty
+    end
+
+    it 'still reports the drift for a CE the pattern does not match' do
+      expect(lint_with('17', ['other_*']).errors).to include(a_string_matching(%r{'17_ce_revision_drift': conflicting oval-ids}))
+    end
+
+    it 'ignores the drift when any of several patterns matches' do
+      expect(lint_with('17', ['other_*', '17_ce_revision_*']).errors).to be_empty
+    end
+
+    it 'still reports different rules for a matching CE' do
+      lint = lint_with('16', ['16_*'])
+
+      expect(lint.errors).not_to include(a_string_matching(%r{16_ce_conflicting}))
+      expect(lint.errors).to include(a_string_matching(%r{'16_ce_suffix_only': conflicting oval-ids}))
       expect(lint.errors).to include(a_string_matching(%r{'16_ce_shorter_name': conflicting oval-ids}))
     end
   end
